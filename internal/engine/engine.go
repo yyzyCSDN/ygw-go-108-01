@@ -144,7 +144,14 @@ func (m *Manager) Trip(id string) bool {
 }
 
 func (m *Manager) Stopped(id string) bool {
-	return true
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec, ok := m.engines[id]
+	if !ok {
+		return false
+	}
+	// 主机视为停转：状态进入 stopping/standby 且转速归零。running/starting 仍在转。
+	return rec.state != StateRunning && rec.state != StateStarting && rec.speed == 0
 }
 
 func (m *Manager) Start(ctx context.Context, id string) error {

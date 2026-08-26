@@ -287,6 +287,11 @@ func (m *Monitor) waitForStop(ctx context.Context, id string) (bool, error) {
 }
 
 func (m *Monitor) ResetProtection(id string) error {
+	// 自动停车后必须确认主机真的停转才允许复归，否则主机还在转就复归，继续带病运行。
+	if !m.engine.Stopped(id) {
+		m.recordFor(id, "reset_rejected", "主机未停转，复归被拒绝")
+		return ErrEngineNotStopped
+	}
 	if err := m.safety.Reset(id); err != nil {
 		return err
 	}
