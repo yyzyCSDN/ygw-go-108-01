@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>船舶机舱集控台</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;background:#0f2330;color:#d8e6ee;margin:0}
+header{background:#12384d;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}
+#status{font-size:13px;color:#9fc3d4}
+main{padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.card{background:#163344;border:1px solid #28536b;border-radius:8px;padding:14px}
+.card h2{font-size:15px;margin:0 0 10px;color:#ffd479}
+.row{display:flex;justify-content:space-between;margin:6px 0;font-size:14px}
+.badge{display:inline-block;padding:2px 10px;border-radius:10px;font-size:12px}
+.b-running{background:#1e7d44;color:#fff}
+.b-standby{background:#3b5b6e;color:#fff}
+.b-starting{background:#b06a12;color:#fff}
+.b-stopping{background:#a0392f;color:#fff}
+.b-tripped{background:#b3111f;color:#fff}
+.b-local{background:#7a4fb0;color:#fff}
+.b-auto{background:#2d6f9f;color:#fff}
+button{background:#28536b;color:#eaf4f8;border:1px solid #3d7895;border-radius:6px;padding:6px 12px;margin:4px 4px 0 0;cursor:pointer}
+button:hover{background:#356b89}
+#alarmbox{background:#3a1a1a;border-color:#7c2f2f}
+footer{color:#6f8b99;font-size:12px;padding:10px 20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>船舶机舱自动化监控集控台</h1>
+  <span id="status">连接中...</span>
+</header>
+<main id="board"></main>
+<footer>数据由机舱监控服务实时汇总，自动停车保护按滑油压力与转速状态联动。</footer>
+<script>
+async function refresh() {
+  try {
+    const resp = await fetch("/api/summary");
+    const data = await resp.json();
+    document.getElementById("status").textContent = "在线 " + new Date().toLocaleTimeString("zh-CN");
+    render(data);
+  } catch (err) {
+    document.getElementById("status").textContent = "离线";
+  }
+}
+
+function render(data) {
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  for (const engine of data.engines) {
+    const card = document.createElement("section");
+    card.className = "card";
+    const mode = engine.mode === "local" ? "机旁" : "集控";
+    const modeCls = engine.mode === "local" ? "b-local" : "b-auto";
+    card.innerHTML =
+      "<h2>主机 " + engine.id + "</h2>" +
+      "<div class='row'><span>运行状态</span><span class='badge b-" + engine.state + "'>" + engine.state + "</span></div>" +
+      "<div class='row'><span>转速</span><span>" + engine.speed + " r/min</span></div>" +
+      "<div class='row'><span>滑油压力</span><span>" + engine.oil_pressure + " MPa</span></div>" +
+      "<div class='row'><span>滑油温度</span><span>" + engine.oil_temp + " ℃</span></div>" +
+      "<div class='row'><span>冷却水温度</span><span>" + engine.coolant_temp + " ℃</span></div>" +
+      "<div class='row'><span>保护状态</span><span class='badge b-" + engine.trip + "'>" + engine.trip + "</span></div>" +
+      "<div class='row'><span>操纵方式</span><span class='badge " + modeCls + "'>" + mode + "</span></div>" +
+      "<div><button onclick='send(\"start\"," + JSON.stringify(engine.id) + ")'>备车启动</button>" +
+      "<button onclick='send(\"stop\"," + JSON.stringify(engine.id) + ")'>停车</button>" +
+      "<button onclick='send(\"reset\"," + JSON.stringify(engine.id) + ")'>复位</button>" +
+      "<button onclick='send(\"local\"," + JSON.stringify(engine.id) + ")'>机旁操纵</button>" +
+      "<button onclick='send(\"auto\"," + JSON.stringify(engine.id) + ")'>恢复集控</button></div>";
+    board.appendChild(card);
+  }
+  const alarms = document.createElement("section");
+  alarms.className = "card";
+  alarms.id = "alarmbox";
+  alarms.innerHTML = "<h2>机舱报警</h2>" +
+    data.alarms.map(function (a) { return "<div class='row'><span>" + a.level + " " + a.message + "</span><span>" + a.at + "</span></div>"; }).join("") ||
+    "<div class='row'><span>当前无报警</span></div>";
+  board.appendChild(alarms);
+}
+
+async function send(action, id) {
+  const resp = await fetch("/api/console/" + action, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id: id})
+  });
+  const result = await resp.json();
+  if (!resp.ok) {
+    alert(result.error || "操作失败");
+  }
+  refresh();
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
