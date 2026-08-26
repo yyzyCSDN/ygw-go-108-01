@@ -161,26 +161,11 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	if rec.state == StateStarting || rec.state == StateRunning {
-		rec.state = StateStarting
+		// 同一条启动指令只执行一次：引擎已在启动或运行状态时，
+		// 重复到达的启动指令不再下发执行器动作，直接拒绝，
+		// 避免启动按钮抖动导致主机重复启动、启动回路反复动作。
 		m.mu.Unlock()
-		if err := m.actuator.Start(id); err != nil {
-			m.mu.Lock()
-			rec.state = StateStandby
-			m.mu.Unlock()
-			return fmt.Errorf("%w: %v", ErrStartRejected, err)
-		}
-		if err := m.actuator.SetSpeed(id, CruiseSpeed); err != nil {
-			m.mu.Lock()
-			rec.state = StateStandby
-			m.mu.Unlock()
-			return fmt.Errorf("%w: %v", ErrStartRejected, err)
-		}
-		m.mu.Lock()
-		rec.state = StateRunning
-		rec.speed = CruiseSpeed
-		rec.seq++
-		m.mu.Unlock()
-		return nil
+		return ErrAlreadyStart
 	}
 	if rec.mode == ModeLocal {
 		m.mu.Unlock()
