@@ -260,6 +260,12 @@ func (m *Manager) RampSpeed(id string, rpm int) error {
 	return nil
 }
 
+// ErrLocalControlEngaged is returned when an automatic (cruise-control) speed
+// dispatch is attempted while the engine is under local (engine-side) control.
+// During local takeover the setpoint is driven by the local telegraph and the
+// automatic governor must not intervene.
+var ErrLocalControlEngaged = errors.New("local control engaged, governor bypassed")
+
 func (m *Manager) DispatchSpeed(id string, rpm int) error {
 	rpm = ClampRPM(rpm)
 	m.mu.Lock()
@@ -267,6 +273,11 @@ func (m *Manager) DispatchSpeed(id string, rpm int) error {
 	if !ok {
 		m.mu.Unlock()
 		return ErrNotFound
+	}
+	// 机旁就地操纵期间，集控自动调速不得改写设定值，避免与机旁车钟指令冲突。
+	if rec.mode == ModeLocal {
+		m.mu.Unlock()
+		return ErrLocalControlEngaged
 	}
 	m.mu.Unlock()
 	if err := m.actuator.SetSpeed(id, rpm); err != nil {

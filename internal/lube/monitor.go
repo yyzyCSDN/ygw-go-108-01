@@ -85,8 +85,21 @@ func (m *Monitor) engineIDs() []string {
 func (m *Monitor) GoTick() int {
 	count := 0
 	for _, id := range m.engineIDs() {
+		// 机旁就地操纵期间，集控自动调速不得介入，避免与机旁车钟指令冲突；
+		// 切回集控(mode=auto)后恢复自动调速。
+		if !m.shouldGovern(id) {
+			m.mu.Lock()
+			m.governorYields++
+			m.mu.Unlock()
+			continue
+		}
 		pressure, _ := m.livePressure(id)
-		_ = m.engine.AdjustSpeed(id, pressure)
+		if err := m.engine.AdjustSpeed(id, pressure); err != nil {
+			m.mu.Lock()
+			m.governorFaults++
+			m.mu.Unlock()
+			continue
+		}
 		count++
 	}
 	return count
